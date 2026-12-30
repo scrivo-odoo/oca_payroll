@@ -35,7 +35,16 @@ class HrPayslip(models.Model):
 
     def action_payslip_cancel(self):
         for payslip in self:
-            if not payslip.move_id.journal_id.restrict_mode_hash_table:
+            move = payslip.move_id
+            if (
+                move.posted_before
+                and move.company_id.restrictive_audit_trail
+                and not move.journal_id.restrict_mode_hash_table
+            ):
+                # the audit trail refuses the removal of a posted entry
+                if move.state != "cancel":
+                    move.button_cancel()
+            elif not payslip.move_id.journal_id.restrict_mode_hash_table:
                 payslip.move_id.with_context(force_delete=True).button_cancel()
                 payslip.move_id.with_context(force_delete=True).unlink()
             else:

@@ -179,6 +179,28 @@ class TestPayrollAccount(common.TransactionCase):
         # I verify that the payslip is in done state.
         self.assertEqual(self.hr_payslip.state, "done", "State not changed!")
 
+    def _cancel_posted(self, restrictive):
+        self.env.company.restrictive_audit_trail = restrictive
+        self.env["ir.config_parameter"].sudo().set_bool(
+            "payroll.allow_cancel_payslips", True
+        )
+        self._update_account_in_rule(self.account_debit, self.account_credit)
+        self._prepare_payslip(self.hr_employee_john)
+        self.hr_payslip.action_payslip_done()
+        move = self.hr_payslip.move_id
+        self.assertEqual(move.state, "posted")
+        self.hr_payslip.action_payslip_cancel()
+        self.assertEqual(self.hr_payslip.state, "cancel")
+        return move
+
+    def test_a_posted_payslip_is_cancelled_under_the_audit_trail(self):
+        move = self._cancel_posted(restrictive=True)
+        self.assertTrue(move.exists())
+        self.assertEqual((move.state, self.hr_payslip.move_id), ("cancel", move))
+
+    def test_cancel_removes_the_entry_without_the_audit_trail(self):
+        self.assertFalse(self._cancel_posted(restrictive=False).exists())
+
     def test_hr_payslip_no_accounts(self):
         self._prepare_payslip(self.hr_employee_john)
 
