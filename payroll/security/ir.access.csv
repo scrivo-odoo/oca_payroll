@@ -4,6 +4,7 @@ access_hr_payroll_structure_hr_user,hr.payroll.structure hr user,hr.payroll.stru
 access_hr_contribution_register,hr.contribution.register payroll user,hr.contribution.register,payroll.group_payroll_user,crud,
 access_hr_salary_rule_category,hr.salary.rule.category payroll user,hr.salary.rule.category,payroll.group_payroll_user,crud,
 access_hr_payslip,hr.payslip payroll officer,hr.payslip,payroll.group_payroll_user,crud,"['|','|',('employee_id.user_id','=',user.id),('employee_id.department_id','=',False),('employee_id.department_id.manager_id.user_id','=',user.id)]"
+access_hr_payslip_manager,hr.payslip payroll manager,hr.payslip,payroll.group_payroll_manager,crud,
 access_hr_payslip_line,hr.payslip.line payroll user,hr.payslip.line,payroll.group_payroll_user,crud,
 access_hr_payslip_input_user,hr.payslip.input payroll user,hr.payslip.input,payroll.group_payroll_user,crud,
 access_hr_payslip_worked_days_officer,hr.payslip.worked_days payroll user,hr.payslip.worked_days,payroll.group_payroll_user,crud,

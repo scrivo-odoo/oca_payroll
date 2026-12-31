@@ -129,3 +129,21 @@ class TestPayrollRowsOfOneFirm(TestPayslipBase):
                     .search([("id", "in", (rows["own"] | rows["foreign"]).ids)])
                 )
                 self.assertEqual(found.ids, rows["own"].ids)
+
+    def test_payslip_of_a_department_somebody_else_leads(self):
+        """The payroll manager sees the payslip of every department, the payroll
+        officer only of his own and of the workers with no department."""
+        slip = self.Payslip.search([("employee_id.name", "=", "Worker own")])
+        head = self.env["hr.employee"].create({"name": "Head of the department"})
+        slip.employee_id.department_id = self.Department.create(
+            {"name": "Led by somebody else", "manager_id": head.id}
+        )
+        self.env.flush_all()
+        self.assertEqual(self._seen(self.user, slip), slip)
+        self.user.group_ids = self.env.ref("base.group_user") | self.env.ref(
+            "payroll.group_payroll_user"
+        )
+        self.assertFalse(self._seen(self.user, slip))
+
+    def _seen(self, user, slip):
+        return self.Payslip.with_user(user).search([("id", "in", slip.ids)])
