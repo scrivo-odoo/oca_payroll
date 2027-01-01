@@ -726,10 +726,15 @@ class HrPayslip(models.Model):
         contracts = self.env["hr.version"]
         for payslip in self:
             if payslip.contract_id.ids:
-                # only keep contract if it overlaps the payslip period
-                if payslip.contract_id._is_overlapping_period(
+                if not payslip.date_from or not payslip.date_to:
+                    continue
+                # only keep contract if it is in force in the payslip period; the next
+                # version may be dated before the contract it belongs to begins
+                employee = payslip.contract_id.employee_id._origin
+                in_force = employee._get_versions_with_contract_overlap_with_period(
                     payslip.date_from, payslip.date_to
-                ):
+                )
+                if payslip.contract_id._origin in in_force:
                     contracts |= payslip.contract_id
             else:
                 contracts_by_emp = payslip.employee_id._get_contracts(

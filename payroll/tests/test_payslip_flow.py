@@ -313,6 +313,45 @@ class TestPayslipFlow(TestPayslipBase):
         sales_rules |= self.rule_child
         return sales_rules
 
+    def test_next_contract_recorded_early_leaves_the_payslip_empty(self):
+        """The contract in force has the payslip lines although the version of the
+        next contract is dated earlier than that contract begins; a version that was
+        replaced before the period has none."""
+        employee = self.env["hr.employee"].create({"name": "Anna"})
+        first = employee.version_id
+        first.write(
+            {
+                "contract_date_start": "2026-01-01",
+                "date_version": "2026-01-01",
+                "wage": 1000.0,
+                "struct_id": self.developer_pay_structure.id,
+            }
+        )
+        raised = employee.create_version({"date_version": "2026-05-01", "wage": 1100.0})
+        raised.write({"contract_date_end": "2026-09-30"})
+        employee.create_version(
+            {
+                "date_version": "2026-08-01",
+                "contract_date_start": "2026-10-01",
+                "contract_date_end": False,
+                "wage": 2000.0,
+            }
+        )
+        payslip = self.Payslip.create(
+            {
+                "employee_id": employee.id,
+                "struct_id": self.developer_pay_structure.id,
+                "date_from": "2026-09-01",
+                "date_to": "2026-09-30",
+            }
+        )
+        for version, wage in ((raised, [1100.0]), (first, [])):
+            with self.subTest(wage=version.wage):
+                payslip.contract_id = version
+                payslip.compute_sheet()
+                lines = payslip.line_ids.filtered(lambda line: line.code == "BASIC")
+                self.assertEqual(lines.mapped("total"), wage)
+
     def test_use_different_structure(self):
         developer_rules = self._get_developer_rules()
 
