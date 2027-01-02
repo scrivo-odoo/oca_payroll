@@ -1,5 +1,6 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
+from odoo.fields import Date
 from odoo.tests import Form
 
 from .common import TestPayslipBase
@@ -266,3 +267,14 @@ class TestPayslipEveryContract(TestPayslipBase):
         form = Form(slip)
         form.date_from = "2026-09-02"
         self.assertFalse(form.contract_id)
+
+    def test_raise_on_the_last_weekend_leaves_the_month_without_working_time(self):
+        employee = self._worker("Raised late")
+        employee.create_version({"date_version": "2026-05-30", "wage": 1300.0})
+        lines = self.Payslip.get_worked_day_lines(
+            employee.version_id, Date.to_date("2026-05-01"), Date.to_date("2026-05-31")
+        )
+        self.assertEqual(
+            [line["number_of_days"] for line in lines if line["code"] == "WORK100"],
+            [21.0],
+        )

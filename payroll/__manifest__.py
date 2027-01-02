@@ -2,7 +2,7 @@
 
 {
     "name": "Payroll",
-    "version": "20.0.1.0.3",
+    "version": "20.0.1.0.4",
     "category": "Payroll",
     "website": "https://github.com/OCA/payroll",
     "sequence": 38,

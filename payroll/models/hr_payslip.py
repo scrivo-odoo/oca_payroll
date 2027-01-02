@@ -314,7 +314,11 @@ class HrPayslip(models.Model):
             day_from = datetime.combine(date_from, time.min)
             day_to = datetime.combine(date_to, time.max)
             contract_end = contract.contract_date_end
-            day_contract_start = datetime.combine(contract.date_start, time.min)
+            # the start of the contract: date_start is that of the version, and a raise
+            # inside the month would drop the days before it
+            day_contract_start = datetime.combine(
+                contract.contract_date_start or contract.date_start, time.min
+            )
             # Support for the hr_public_holidays module.
             contract = contract.with_context(
                 employee_id=self.employee_id.id, exclude_public_holidays=True
@@ -706,8 +710,20 @@ class HrPayslip(models.Model):
             res["value"].update({"struct_id": struct.id})
         # Computation of the salary input and worked_day_lines
         contracts = self.env["hr.version"].browse(contract_ids)
-        worked_days_line_ids = self.get_worked_day_lines(contracts, date_from, date_to)
-        input_line_ids = self.get_inputs(contracts, date_from, date_to)
+        # self may be none, and both read the payslip they are called on
+        payslip = self.new(
+            {
+                "employee_id": employee.id,
+                "company_id": employee.company_id.id,
+                "struct_id": res["value"]["struct_id"],
+                "date_from": date_from,
+                "date_to": date_to,
+            }
+        )
+        worked_days_line_ids = payslip.get_worked_day_lines(
+            contracts, date_from, date_to
+        )
+        input_line_ids = payslip.get_inputs(contracts, date_from, date_to)
         res["value"].update(
             {
                 "worked_days_line_ids": worked_days_line_ids,
