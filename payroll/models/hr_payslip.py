@@ -3,13 +3,14 @@
 import logging
 import math
 from datetime import UTC, date, datetime, time
+from zoneinfo import ZoneInfo
 
 import babel
 from dateutil.relativedelta import relativedelta
-from zoneinfo import ZoneInfo
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.fields import Domain
 
 from .base_browsable import (
     BaseBrowsableObject,
@@ -312,6 +313,7 @@ class HrPayslip(models.Model):
         ):
             day_from = datetime.combine(date_from, time.min)
             day_to = datetime.combine(date_to, time.max)
+            contract_end = contract.contract_date_end
             day_contract_start = datetime.combine(contract.date_start, time.min)
             # Support for the hr_public_holidays module.
             contract = contract.with_context(
@@ -320,6 +322,9 @@ class HrPayslip(models.Model):
             # only use payslip day_from if it's greather than contract start date
             if day_from < day_contract_start:
                 day_from = day_contract_start
+            # the days after the end of the contract are not worked under it
+            if contract_end:
+                day_to = min(day_to, datetime.combine(contract_end, time.max))
             # == compute leave days == #
             leaves = self._compute_leave_days(contract, day_from, day_to)
             res.extend(leaves)
@@ -369,8 +374,7 @@ class HrPayslip(models.Model):
             current_leave_struct = leaves.setdefault(
                 work_entry_type,
                 {
-                    "name": work_entry_type.name
-                    or self.env._("Global Leaves"),
+                    "name": work_entry_type.name or self.env._("Global Leaves"),
                     "sequence": getattr(work_entry_type, "sequence", 5),
                     "code": getattr(work_entry_type, "code", "GLOBAL") or "GLOBAL",
                     "number_of_days": 0.0,
@@ -672,6 +676,7 @@ class HrPayslip(models.Model):
             contracts_by_emp = employee._get_contracts(
                 date_start=date_from,
                 date_end=date_to,
+                domain=Domain("company_id", "=", employee.company_id.id),
             )
             default_versions = self.env["hr.version"]
             contract_ids = contracts_by_emp.get(employee.id, default_versions).ids
@@ -682,6 +687,7 @@ class HrPayslip(models.Model):
                 contracts_by_emp = employee._get_contracts(
                     date_start=date_from,
                     date_end=date_to,
+                    domain=Domain("company_id", "=", employee.company_id.id),
                 )
                 default_versions = self.env["hr.version"]
                 contract_ids = contracts_by_emp.get(employee.id, default_versions).ids
@@ -737,8 +743,11 @@ class HrPayslip(models.Model):
                 if payslip.contract_id._origin in in_force:
                     contracts |= payslip.contract_id
             else:
+                company = payslip.company_id or payslip.employee_id.company_id
                 contracts_by_emp = payslip.employee_id._get_contracts(
-                    date_start=payslip.date_from, date_end=payslip.date_to
+                    date_start=payslip.date_from,
+                    date_end=payslip.date_to,
+                    domain=Domain("company_id", "=", company._origin.id),
                 )
                 contracts |= contracts_by_emp.get(
                     payslip.employee_id.id, payslip.env["hr.version"]
@@ -772,6 +781,34 @@ class HrPayslip(models.Model):
                 worked_days_lines += worked_days_lines.new(line)
             payslip.worked_days_line_ids = worked_days_lines
 
+    def _drop_foreign_data(self):
+        """Nothing of another person or company stays on the payslip."""
+        self.ensure_one()
+        employee = self.employee_id._origin
+
+        def is_foreign(contract):
+            contract = contract._origin
+            return bool(contract) and (
+                contract.employee_id != employee
+                or contract.company_id != employee.company_id
+            )
+
+        rows = [
+            *self.worked_days_line_ids,
+            *self.input_line_ids,
+            *self.line_ids,
+        ]
+        foreign_contract = is_foreign(self.contract_id)
+        if not foreign_contract and not any(is_foreign(r.contract_id) for r in rows):
+            return
+        if foreign_contract:
+            self.contract_id = False
+            self.struct_id = False
+        self.worked_days_line_ids = self.worked_days_line_ids.browse([])
+        self.input_line_ids = self.input_line_ids.browse([])
+        self.line_ids = self.line_ids.browse([])
+        self._compute_name()
+
     @api.onchange("employee_id", "date_from", "date_to")
     def onchange_employee(self):
         for payslip in self:
@@ -782,6 +819,8 @@ class HrPayslip(models.Model):
                 or (not payslip.date_to)
             ):
                 continue
+            payslip.company_id = payslip.employee_id.company_id
+            payslip._drop_foreign_data()
             # Assign contract_id automatically when the user don't selected one.
             if not payslip.env.context.get("contract") or not payslip.contract_id:
                 contract_ids = payslip._get_employee_contracts().ids
@@ -799,8 +838,6 @@ class HrPayslip(models.Model):
             payslip.onchange_dates()
             # Call input_lines computation when employee is changed.
             payslip.onchange_struct_id()
-            # Assign company_id automatically based on employee selected.
-            payslip.company_id = payslip.employee_id.company_id
 
     def _compute_name(self):
         for record in self:
