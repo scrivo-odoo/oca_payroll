@@ -1,5 +1,6 @@
 from odoo import fields, models
 from odoo.exceptions import UserError
+from odoo.fields import Domain
 
 
 class HrPayslipEmployees(models.TransientModel):
@@ -27,9 +28,28 @@ class HrPayslipEmployees(models.TransientModel):
             raise UserError(
                 self.env._("You must select employee(s) to generate payslip(s).")
             )
-        for employee in self.env["hr.employee"].browse(data["employee_ids"]):
-            slip_data = self.env["hr.payslip"].get_payslip_vals(
-                from_date, to_date, employee.id, contract_id=False, struct_id=struct_id
+        employees = self.env["hr.employee"].browse(data["employee_ids"])
+        # one payslip for each contract of the period in the company of the
+        # payslip; a person without one still gets an empty payslip
+        pairs = []
+        for person in employees:
+            contracts = person._get_contracts(
+                date_start=from_date,
+                date_end=to_date,
+                domain=Domain("company_id", "=", person.company_id.id),
+            )[person.id]
+            pairs += [(person, contract_id) for contract_id in contracts.ids or [False]]
+        for employee, contract_id in pairs:
+            slip_data = (
+                self.env["hr.payslip"]
+                .with_context(contract=True)
+                .get_payslip_vals(
+                    from_date,
+                    to_date,
+                    employee.id,
+                    contract_id=contract_id,
+                    struct_id=struct_id,
+                )
             )
             res = {
                 "employee_id": employee.id,

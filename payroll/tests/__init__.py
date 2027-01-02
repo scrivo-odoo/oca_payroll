@@ -7,3 +7,4 @@ from . import test_payslip_flow
 from . import test_hr_payroll_cancel
 from . import test_hr_payslip_change_state
 from . import test_payroll_firm_rows
+from . import test_payslip_every_contract

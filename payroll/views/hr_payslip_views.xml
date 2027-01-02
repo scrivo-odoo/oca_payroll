@@ -169,6 +169,8 @@
                                 readonly="state != 'draft'"
                             />
                             <field name="number" />
+                            <!-- saves the lines dropped with their employee -->
+                            <field name="line_ids" invisible="1" force_save="1" />
                             <field
                                 name="struct_id"
                                 required="contract_id"
